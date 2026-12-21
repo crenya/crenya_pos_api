@@ -4,6 +4,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from crenya_pos_api.expenses.fields import EXPENSE_PROFILE_FIELDS
+from crenya_pos_api.setup.expense_doctypes import ensure_expense_doctypes
 from crenya_pos_api.sync.approvals import (
 	APPROVAL_ACTIONS,
 	APPROVAL_DEFAULT_OFF,
@@ -651,10 +652,12 @@ def ensure_setup():
 
 def after_install():
 	ensure_setup()
+	ensure_expense_doctypes()
 
 
 def after_migrate():
 	ensure_setup()
+	ensure_expense_doctypes()
 
 
 def before_tests():

@@ -143,6 +143,7 @@ class ItemSpec(EntitySpec):
 		"disabled",
 		"has_variants",
 		"has_serial_no",
+		"image",
 	)
 
 	def filters(self, table, ctx):
@@ -189,6 +190,8 @@ class ItemSpec(EntitySpec):
 					"disabled": cint(row.disabled),
 					"item_tax_template": tax_templates.get(row.name),
 					"tax_code": (row.get(code_field) or None) if code_field else None,
+					# site path of the item's picture (e.g. /files/milk.png) for the till's item grid
+					"image": row.get("image") or None,
 					"barcodes": [
 						{"barcode": child.barcode, "uom": child.uom} for child in barcodes.get(row.name, [])
 					],

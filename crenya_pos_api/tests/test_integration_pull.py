@@ -79,6 +79,20 @@ class TestPullTraps(SyncCase):
 		records, _tombs, _cursor = self.pull_all("item")
 		self.assertNotIn(code, [r["item_code"] for r in records])
 
+	def test_item_carries_its_image(self):
+		code = self.new_item("IMG")
+		records, _tombs, cursor = self.pull_all("item")
+		record = next(r for r in records if r["item_code"] == code)
+		self.assertIn("image", record)
+		self.assertIsNone(record["image"])
+
+		# a new picture resends the item with its site path
+		frappe.db.set_value("Item", code, "image", "/files/_tc-img.png")
+		frappe.db.commit()
+		records, _tombs, _cursor = self.pull_all("item", cursor)
+		record = next(r for r in records if r["item_code"] == code)
+		self.assertEqual(record["image"], "/files/_tc-img.png")
+
 	def test_template_item_not_pulled(self):
 		self.assert_item_dropped("has_variants")
 

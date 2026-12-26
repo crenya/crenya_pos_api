@@ -22,7 +22,9 @@
   "update_channel",
   "column_break_details",
   "registered_on",
-  "last_seen"
+  "last_seen",
+  "bill_series",
+  "bill_series_rev"
  ],
  "fields": [
   {
@@ -146,11 +148,27 @@
    "fieldtype": "Datetime",
    "label": "Last Seen",
    "read_only": 1
+  },
+  {
+   "description": "The bill number series this till takes its numbers from (its outlet's); empty until it asks",
+   "fieldname": "bill_series",
+   "fieldtype": "Data",
+   "label": "Bill Series",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "bill_series_rev",
+   "fieldtype": "Long Int",
+   "hidden": 1,
+   "label": "Bill Series Revision",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-04 12:00:00.000000",
+ "modified": "2026-12-26 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Crenya Pos Api",
  "name": "Crenya POS Device",

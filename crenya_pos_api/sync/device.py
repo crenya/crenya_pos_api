@@ -8,7 +8,7 @@ from frappe.utils import cint, get_system_timezone, now
 from crenya_pos_api.device_errors import FEATURE_DEVICE_ERRORS
 from crenya_pos_api.expenses.booking import expenses_supported, settings_block
 from crenya_pos_api.expenses.product import RETAIL
-from crenya_pos_api.sync import device_user
+from crenya_pos_api.sync import bill_numbers, device_user
 from crenya_pos_api.sync.approvals import approvals_bootstrap
 from crenya_pos_api.sync.context import (
 	DEFAULT_DEVICE_TYPE,
@@ -504,6 +504,10 @@ def bootstrap(ctx):
 		# "device": called with a device user's key; "user": with a person's (it re-keys)
 		"key_kind": device_user.key_kind(),
 	}
+	# 0.18.0: the outlet's one bill number series; the till takes its numbers from it
+	series = bill_numbers.bootstrap(ctx)
+	if series:
+		doc["bill_series"] = series
 	if ctx.device_type == DEFAULT_DEVICE_TYPE:
 		# store controls of a retail till (0.11.0; older tills ignore the key)
 		doc["approvals"] = approvals_bootstrap(profile)

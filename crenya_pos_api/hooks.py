@@ -166,6 +166,8 @@ doc_events = {
 			"crenya_pos_api.expenses.fields.validate_expenses",
 			# the cash over/short account is a ledger of the outlet's company (0.17.0)
 			"crenya_pos_api.cash_difference.validate_profile",
+			# the outlet's bill number series: a usable prefix (0.18.0)
+			"crenya_pos_api.sync.bill_numbers.pos_profile_validate",
 		],
 	},
 	"Customer": {

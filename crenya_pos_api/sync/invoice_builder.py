@@ -14,6 +14,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import cint, flt
 
+from crenya_pos_api.sync import bill_numbers
 from crenya_pos_api.sync.batches import check_line_batches, plan_return_batches, require_line_batches
 from crenya_pos_api.sync.cashier import enabled_user
 from crenya_pos_api.sync.context import (
@@ -650,7 +651,9 @@ def submit_invoice(ctx, data, notes):
 	# manager's PIN over the limit) and the server never refuses it; a cash sale to an already
 	# over-limit customer is posted the same way
 	with credit_limit_waived():
-		doc.insert()
+		# the number printed on the bill is the invoice's name where the outlet has a series
+		doc.insert(set_name=bill_numbers.invoice_name(ctx.profile, data, notes))
+		bill_numbers.posted(doc.name)
 		# validate() recomputed everything; the till total must still hold before posting
 		check_grand_total(doc, data)
 		doc.submit()

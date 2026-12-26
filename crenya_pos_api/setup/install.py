@@ -173,6 +173,29 @@ CREDIT_CUSTOMER_FIELDS = [
 	},
 ]
 
+# the outlet's one bill number series (0.18.0, sync/bill_numbers.py): empty keeps ERPNext's own names
+BILL_SERIES_FIELD = "crenya_bill_series"
+BILL_SERIES_PROFILE_FIELDS = [
+	{
+		"fieldname": "crenya_bill_series_section",
+		"fieldtype": "Section Break",
+		"label": "Bill numbers",
+		"collapsible": 1,
+		"insert_after": "crenya_scale_barcode_rules",
+	},
+	{
+		"fieldname": BILL_SERIES_FIELD,
+		"fieldtype": "Data",
+		"label": "Bill number series",
+		"description": "One series for every till of this outlet, e.g. GS- gives GS-000001. The number printed on "
+		"the bill is the invoice number in ERPNext. Give each branch its own. Empty: ERPNext names the "
+		"invoices and the bill shows the till's own number.",
+		"length": 10,
+		"no_copy": 1,
+		"insert_after": "crenya_bill_series_section",
+	},
+]
+
 CUSTOM_FIELDS = {
 	"Sales Invoice": [
 		{
@@ -344,6 +367,7 @@ CUSTOM_FIELDS = {
 			"When rules are set they replace the scale settings of the tills.",
 			"insert_after": "crenya_scale_section",
 		},
+		*BILL_SERIES_PROFILE_FIELDS,
 		*STORE_CONTROL_FIELDS,
 		# the outlet's expense settings, shared with the restaurant (expenses/fields.py)
 		*EXPENSE_PROFILE_FIELDS,

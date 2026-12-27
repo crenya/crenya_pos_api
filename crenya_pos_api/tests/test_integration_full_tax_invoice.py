@@ -9,6 +9,7 @@ from crenya_pos_api.api import device as device_api
 from crenya_pos_api.api import returns as returns_api
 from crenya_pos_api.api import sync as sync_api
 from crenya_pos_api.sync.buyer import FULL_INVOICE_FROM_FIELD
+from crenya_pos_api.tests import extension_dummy as dummy
 from crenya_pos_api.tests import fixtures
 from crenya_pos_api.tests.sync_case import SyncCase, new_id
 
@@ -62,6 +63,30 @@ class TestFullTaxInvoice(SyncCase):
 		boot = limit(500)
 		self.assertEqual((boot["full_invoice_from"], boot["features"]["invoice_buyer"]), ("500.000", 1))
 		self.assertIsNone(limit(0)["full_invoice_from"])
+
+	def test_a_restaurant_till_gets_the_limit_and_no_serials(self):
+		device_id = new_id()
+		device_api.register_device(
+			device_id=device_id,
+			device_name="Dining",
+			pos_profile=self.profile.name,
+			device_type="restaurant_pos",
+		)
+		frappe.db.set_value("POS Profile", self.profile.name, FULL_INVOICE_FROM_FIELD, 500)
+		frappe.clear_document_cache("POS Profile", self.profile.name)
+		with dummy.fake_hooks({"crenya_pos_credit_device_types": ["restaurant_pos"]}):
+			boot = device_api.get_bootstrap(device_id=device_id)
+		self.assertEqual((boot["full_invoice_from"], boot["features"]["invoice_buyer"]), ("500.000", 1))
+		self.assertNotIn("serials", boot["features"])
+
+	def test_a_kitchen_screen_gets_no_limit(self):
+		device_id = new_id()
+		device_api.register_device(
+			device_id=device_id, device_name="Kitchen", pos_profile=self.profile.name, device_type="kds"
+		)
+		boot = device_api.get_bootstrap(device_id=device_id)
+		self.assertNotIn("full_invoice_from", boot)
+		self.assertNotIn("invoice_buyer", boot.get("features", {}))
 
 	def test_details_come_with_the_bill_and_its_return(self):
 		plain = self.ok(self.sale_payload())

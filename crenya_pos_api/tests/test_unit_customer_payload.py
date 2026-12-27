@@ -38,7 +38,7 @@ class TestCustomerPayload(unittest.TestCase):
 
 	def test_retail_payload_unchanged(self):
 		data = validate_customer_payload(dict(RETAIL))
-		self.assertEqual(set(data), KEYS_0_14 | {"location", "credit_facility"})
+		self.assertEqual(set(data), KEYS_0_14 | {"location", "credit_facility", "address", "city"})
 		self.assertEqual({key: data[key] for key in KEYS_0_14}, {**RETAIL})
 		self.assertIsNone(data["location"])
 		self.assertIsNone(data["credit_facility"])
@@ -101,7 +101,7 @@ class TestCustomerPayload(unittest.TestCase):
 				flags={"crenya_credit_grant": "till"}, crenya_credit_grant="till", crenya_credit_enabled=1
 			)
 		)
-		self.assertEqual(set(data), KEYS_0_14 | {"location", "credit_facility"})
+		self.assertEqual(set(data), KEYS_0_14 | {"location", "credit_facility", "address", "city"})
 
 	def test_facility_keeps_terms_when_present(self):
 		data = validate_customer_payload(

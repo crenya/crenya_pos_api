@@ -3,6 +3,7 @@
 import frappe
 from frappe.utils import cint
 
+from crenya_pos_api.sync.buyer import keep_address
 from crenya_pos_api.sync.registry import customer_extenders, extend_customer
 from crenya_pos_api.utils.dates import format_db_datetime
 
@@ -76,6 +77,7 @@ def create_customer(ctx, data, notes=None):
 	customer.add_comment("Info", f"Created at the till {frappe.utils.escape_html(_device_label(ctx))}")
 	for text in comments:
 		customer.add_comment("Info", text)
+	keep_address(ctx, customer.name, data.get("address"), data.get("city"), notes)
 	return customer
 
 

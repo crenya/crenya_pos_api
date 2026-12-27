@@ -117,7 +117,7 @@ class TestBuiltinsWithoutHooks(unittest.TestCase):
 		self.assertEqual(
 			ctx.exception.message,
 			"aggregate_type must be one of Customer, Sales Invoice, Crenya POS Shift, POS Expense, Customer Payment, "
-			"Customer Credit Facility, Crenya POS Control Log",
+			"Customer Credit Facility, Crenya POS Control Log, Sales Invoice Buyer",
 		)
 		with self.assertRaises(SyncError) as ctx:
 			validate_envelope(make_event(SALE, operation="create"))

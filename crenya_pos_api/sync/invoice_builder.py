@@ -16,6 +16,7 @@ from frappe.utils import cint, flt
 
 from crenya_pos_api.sync import bill_numbers
 from crenya_pos_api.sync.batches import check_line_batches, plan_return_batches, require_line_batches
+from crenya_pos_api.sync.buyer import keep_address, set_on_invoice
 from crenya_pos_api.sync.cashier import enabled_user
 from crenya_pos_api.sync.context import (
 	get_total_tolerance,
@@ -582,6 +583,7 @@ def build_invoice(ctx, data, notes):
 			"crenya_cashier": cashier,
 		}
 	)
+	set_on_invoice(doc, data, original.name if original else None)
 	if profile.get("cost_center"):
 		doc.cost_center = profile.cost_center
 	if on_account:
@@ -661,6 +663,8 @@ def submit_invoice(ctx, data, notes):
 		note = over_limit_note(credit_status(doc.customer, ctx.company))
 		if note:
 			notes.append(note)
+	if data.get("buyer"):
+		keep_address(ctx, doc.customer, data["buyer"]["address"], data["buyer"]["city"], notes)
 	return doc
 
 

@@ -3,13 +3,14 @@
 import re
 
 import frappe
-from frappe.utils import cint, get_system_timezone, now
+from frappe.utils import cint, flt, get_system_timezone, now
 
 from crenya_pos_api.device_errors import FEATURE_DEVICE_ERRORS
 from crenya_pos_api.expenses.booking import expenses_supported, settings_block
 from crenya_pos_api.expenses.product import RETAIL
 from crenya_pos_api.sync import bill_numbers, device_user
 from crenya_pos_api.sync.approvals import approvals_bootstrap
+from crenya_pos_api.sync.buyer import FEATURE_INVOICE_BUYER, FULL_INVOICE_FROM_FIELD
 from crenya_pos_api.sync.context import (
 	DEFAULT_DEVICE_TYPE,
 	DEVICE_DOCTYPE,
@@ -519,6 +520,10 @@ def bootstrap(ctx):
 		# 0.17.0: the till sends its shift's store-control events at close (Crenya POS Control Log)
 		if control_log_ready():
 			doc["features"][FEATURE_CONTROL_LOG] = 1
+		# 0.19.0: a bill of this much or more before VAT needs a full tax invoice (null: never asked)
+		limit = flt(profile.get(FULL_INVOICE_FROM_FIELD))
+		doc["full_invoice_from"] = format_money(limit, precision) if limit > 0 else None
+		doc["features"][FEATURE_INVOICE_BUYER] = 1
 		# 0.17.0: the till sends its own errors (api.device_errors.report) for the Error Log
 		doc["features"][FEATURE_DEVICE_ERRORS] = 1
 		# expenses paid out of the drawer (0.13.0): only on a site with erptrue_app's POS Expense, so

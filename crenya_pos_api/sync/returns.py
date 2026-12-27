@@ -4,6 +4,7 @@ import frappe
 from frappe.utils import cint, flt
 
 from crenya_pos_api.sync.batches import batch_expiry_dates, row_batches, single_batch
+from crenya_pos_api.sync.buyer import invoice_buyer
 from crenya_pos_api.sync.context import money_precision, qty_precision
 from crenya_pos_api.sync.credit import credited_to_account, on_account_part
 from crenya_pos_api.sync.errors import InvalidRequestError, raise_api_error
@@ -193,6 +194,8 @@ def get_invoice_for_return(ctx, invoice):
 		# a return from another till credits at most the first less the second ("0.000" when none)
 		"on_account": format_money(on_account_part(header, payments, precision), precision),
 		"credited": format_money(credited_to_account(credit_returns, return_payments, precision), precision),
+		# 0.19.0: who the full tax invoice is made out to (its return prints the same); null: a plain bill
+		"buyer": invoice_buyer(header.name),
 		"items": items,
 		"payments": [
 			{"mode_of_payment": row.mode_of_payment, "amount": format_money(row.amount, precision)}

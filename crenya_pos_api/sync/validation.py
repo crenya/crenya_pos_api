@@ -24,6 +24,8 @@ AGGREGATE_CUSTOMER_PAYMENT = "Customer Payment"
 AGGREGATE_CREDIT_FACILITY = "Customer Credit Facility"
 # a closed shift's store-control events, in chunks (0.17.0, retail till 0.11.0)
 AGGREGATE_CONTROL_LOG = "Crenya POS Control Log"
+# a posted bill's customer details, added after the sale (0.19.0)
+AGGREGATE_INVOICE_BUYER = "Sales Invoice Buyer"
 AGGREGATE_TYPES = (
 	AGGREGATE_CUSTOMER,
 	AGGREGATE_SALES_INVOICE,
@@ -32,6 +34,7 @@ AGGREGATE_TYPES = (
 	AGGREGATE_CUSTOMER_PAYMENT,
 	AGGREGATE_CREDIT_FACILITY,
 	AGGREGATE_CONTROL_LOG,
+	AGGREGATE_INVOICE_BUYER,
 )
 OPERATIONS = ("submit",)
 
@@ -172,6 +175,35 @@ def validate_customer_payload(payload):
 		# optional (0.15.0, NC3/NC4): the till manager's House Account grant for this new customer.
 		# Only the customer extenders read it; absent: None
 		"credit_facility": _validate_credit_facility(payload.get("credit_facility")),
+		# optional (0.19.0): the customer's address, for a full tax invoice. Absent: None
+		"address": clean_location(payload.get("address"), "address"),
+		"city": clean_location(payload.get("city"), "city"),
+	}
+
+
+def _validate_buyer(value):
+	"""Optional `buyer` {name, address, city, tax_id}: who a full tax invoice is made out to."""
+	if value is None:
+		return None
+	if not isinstance(value, dict):
+		_fail("buyer must be an object")
+	buyer = {key: clean_location(value.get(key), f"buyer.{key}") for key in ("name", "address", "city")}
+	for key, text in buyer.items():
+		if not text:
+			_fail(f"buyer.{key} is required")
+	buyer["tax_id"] = _optional_str(value, "tax_id", "buyer.tax_id", max_length=40)
+	return buyer
+
+
+def validate_invoice_buyer_payload(payload):
+	"""A `Sales Invoice Buyer` event (0.19.0): the bill's local id and its customer details."""
+	buyer = _validate_buyer(payload.get("buyer"))
+	if not buyer:
+		_fail("buyer is required")
+	return {
+		"local_id": _required_str(payload, "local_id"),
+		"invoice_local_id": _required_str(payload, "invoice_local_id"),
+		"buyer": buyer,
 	}
 
 
@@ -615,6 +647,10 @@ def validate_invoice_payload(payload):
 			payload.get("credit_customer_as_of"), is_return
 		),
 		"approval": _validate_approval(payload.get("approval"), is_return),
+		# optional (0.19.0): the bill is a full tax invoice, and who it is made out to (absent until
+		# the cashier adds the details)
+		"full_tax_invoice": _flag(payload.get("full_tax_invoice"), "full_tax_invoice"),
+		"buyer": _validate_buyer(payload.get("buyer")),
 	}
 
 

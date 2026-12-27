@@ -168,7 +168,10 @@ doc_events = {
 			"crenya_pos_api.cash_difference.validate_profile",
 			# the outlet's bill number series: a usable prefix (0.18.0)
 			"crenya_pos_api.sync.bill_numbers.pos_profile_validate",
+			"crenya_pos_api.sync.buyer.pos_profile_validate",
 		],
+		# a new outlet starts with its country's full tax invoice limit (0.19.0)
+		"before_insert": "crenya_pos_api.sync.buyer.pos_profile_before_insert",
 	},
 	"Customer": {
 		# the House Account facility: when crenya_credit_enabled or disabled changes, whoever changes it

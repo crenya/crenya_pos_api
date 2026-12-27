@@ -24,9 +24,11 @@ from crenya_pos_api.setup.install import (
 	CASH_DIFFERENCE_SWITCH_FIELD,
 	CREDIT_PROFILE_FIELDS,
 	CUSTOM_FIELDS,
+	FULL_INVOICE_PROFILE_FIELDS,
 	STORE_CONTROL_FIELDS,
 )
 from crenya_pos_api.sync import scale_rules as till_scale_rules
+from crenya_pos_api.sync.buyer import FULL_INVOICE_FROM_FIELD
 from crenya_pos_api.sync.context import money_precision
 from crenya_pos_api.sync.locale_data import DENOMINATION_DOCTYPE, DENOMINATION_KINDS
 from crenya_pos_api.sync.terminals import SECRET_FIELD, TERMINAL_DOCTYPE
@@ -93,6 +95,7 @@ OWNER_ONLY = frozenset(
 		CASH_DIFFERENCE_ACCOUNT_FIELD,
 		# the names of the outlet's invoices (0.18.0)
 		BILL_SERIES_FIELD,
+		FULL_INVOICE_FROM_FIELD,
 	}
 )
 # shown, never written from the web (the item groups decide what a till sells: the Items pages)
@@ -139,11 +142,12 @@ def settings_fields() -> list[dict]:
 			field = _custom_field(name) if name in custom else _meta_field(meta, name)
 			if field is not None:
 				fields.append(field)
-	# then the Bill numbers, Store controls, Expenses, Credit sales and Cash over/short sections (their field
+	# then the Bill numbers, Full tax invoice, Store controls, Expenses, Credit sales and Cash over/short sections (their field
 	# definitions are this app's, one list for the install and the form)
 	return (
 		fields
 		+ list(BILL_SERIES_PROFILE_FIELDS)
+		+ list(FULL_INVOICE_PROFILE_FIELDS)
 		+ list(STORE_CONTROL_FIELDS)
 		+ list(EXPENSE_PROFILE_FIELDS)
 		+ list(CREDIT_PROFILE_FIELDS)

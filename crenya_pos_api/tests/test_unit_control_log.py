@@ -60,7 +60,7 @@ class TestControlLogPayload(unittest.TestCase):
 
 	def test_aggregate_is_a_builtin(self):
 		self.assertEqual(AGGREGATE_CONTROL_LOG, "Crenya POS Control Log")
-		self.assertEqual(AGGREGATE_TYPES[-1], AGGREGATE_CONTROL_LOG)
+		self.assertIn(AGGREGATE_CONTROL_LOG, AGGREGATE_TYPES)
 
 	def test_valid_chunk_normalized(self):
 		data = validate_control_log_payload(chunk())

@@ -11,6 +11,7 @@ from crenya_pos_api.sync.approvals import (
 	APPROVER_ROLE,
 	MAX_DISCOUNT_FIELD,
 )
+from crenya_pos_api.sync.buyer import BUYER_FIELDS, FULL_INVOICE_FIELD, FULL_INVOICE_FROM_FIELD
 from crenya_pos_api.sync.credit import CREDIT_CHANGED_AT_FIELD, CREDIT_ENABLED_FIELD, CREDIT_SALES_FIELD
 from crenya_pos_api.sync.customer import LOCATION_FIELD
 from crenya_pos_api.sync.tax_wording import (
@@ -196,6 +197,46 @@ BILL_SERIES_PROFILE_FIELDS = [
 	},
 ]
 
+# a full tax invoice (0.19.0, sync/buyer.py): from which amount the till asks who the customer is
+FULL_INVOICE_PROFILE_FIELDS = [
+	{
+		"fieldname": "crenya_full_invoice_section",
+		"fieldtype": "Section Break",
+		"label": "Full tax invoice",
+		"collapsible": 1,
+		"insert_after": BILL_SERIES_FIELD,
+	},
+	{
+		"fieldname": FULL_INVOICE_FROM_FIELD,
+		"fieldtype": "Currency",
+		"label": "Full tax invoice from (before VAT)",
+		"options": "currency",
+		"description": "A bill of this amount or more needs the customer's name and address, and prints as a "
+		"full tax invoice. Oman companies start with 500. Empty: the till never asks.",
+		"insert_after": "crenya_full_invoice_section",
+	},
+]
+
+# the full tax invoice's customer details, as the till printed them
+FULL_INVOICE_FIELDS = [
+	{
+		"fieldname": fieldname,
+		"fieldtype": fieldtype,
+		"label": label,
+		"insert_after": after,
+		"read_only": 1,
+		"no_copy": 1,
+		"print_hide": 1,
+	}
+	for fieldname, fieldtype, label, after in (
+		(FULL_INVOICE_FIELD, "Check", "Full Tax Invoice", "crenya_cashier"),
+		(BUYER_FIELDS["name"], "Data", "Tax Invoice Customer", FULL_INVOICE_FIELD),
+		(BUYER_FIELDS["address"], "Data", "Tax Invoice Address", BUYER_FIELDS["name"]),
+		(BUYER_FIELDS["city"], "Data", "Tax Invoice City", BUYER_FIELDS["address"]),
+		(BUYER_FIELDS["tax_id"], "Data", "Tax Invoice Customer Tax ID", BUYER_FIELDS["city"]),
+	)
+]
+
 CUSTOM_FIELDS = {
 	"Sales Invoice": [
 		{
@@ -250,6 +291,7 @@ CUSTOM_FIELDS = {
 			"in_standard_filter": 1,
 			"print_hide": 1,
 		},
+		*FULL_INVOICE_FIELDS,
 	],
 	"User": [
 		# own section on the Roles & Permissions tab, right after the roles (where
@@ -368,6 +410,7 @@ CUSTOM_FIELDS = {
 			"insert_after": "crenya_scale_section",
 		},
 		*BILL_SERIES_PROFILE_FIELDS,
+		*FULL_INVOICE_PROFILE_FIELDS,
 		*STORE_CONTROL_FIELDS,
 		# the outlet's expense settings, shared with the restaurant (expenses/fields.py)
 		*EXPENSE_PROFILE_FIELDS,

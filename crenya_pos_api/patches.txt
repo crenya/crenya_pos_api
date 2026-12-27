@@ -14,3 +14,4 @@ crenya_pos_api.patches.v0_15.customer_location_field
 crenya_pos_api.patches.v0_16.payment_entry_shift_fields
 crenya_pos_api.patches.v0_17.control_log_index
 crenya_pos_api.patches.v0_18.bill_series_field
+crenya_pos_api.patches.v0_19.full_tax_invoice

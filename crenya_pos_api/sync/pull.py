@@ -19,6 +19,7 @@ from frappe.utils import add_days, cint, get_datetime, getdate, now_datetime, no
 from crenya_pos_api.expenses import booking as expenses_booking
 from crenya_pos_api.expenses.product import RETAIL, product_for
 from crenya_pos_api.sync.batches import batch_quantities, batches_of_bundles, build_batch_records
+from crenya_pos_api.sync.buyer import address_text
 from crenya_pos_api.sync.cashier import PIN_HASH_FIELD, device_roles_of, pin_hash_for
 from crenya_pos_api.sync.context import (
 	EVENT_DOCTYPE,
@@ -405,6 +406,71 @@ class CustomerSpec(EntitySpec):
 	def _sends_limit(ctx):
 		# a device that never takes credit (waiter, kds) gets today's record and cursor
 		return bool(cint(ctx.profile.get(CREDIT_SALES_FIELD))) and is_credit_device(ctx.device_type)
+
+
+class CustomerAddressSpec(EntitySpec):
+	"""The customers' addresses (0.19.0), for a full tax invoice. `customers` are the ones of the
+	device's customer groups the address belongs to; empty (disabled, another party's, the link was
+	removed) tells the till to forget it."""
+
+	doctype = "Address"
+	fields = (
+		"name",
+		"address_type",
+		"address_line1",
+		"address_line2",
+		"city",
+		"pincode",
+		"is_primary_address",
+		"disabled",
+	)
+
+	def _customers(self, names, ctx):
+		link = frappe.qb.DocType("Dynamic Link")
+		customer = frappe.qb.DocType("Customer")
+		query = (
+			frappe.qb.from_(link)
+			.join(customer)
+			.on(customer.name == link.link_name)
+			.select(link.parent, customer.name, customer.customer_primary_address)
+			.where(
+				(link.parenttype == "Address")
+				& (link.link_doctype == "Customer")
+				& link.parent.isin(names or [""])
+			)
+		)
+		for condition in CustomerSpec().filters(customer, ctx):
+			query = query.where(condition)
+		linked = {}
+		for row in query.run(as_dict=True):
+			linked.setdefault(row.parent, {})[row.name] = row.customer_primary_address
+		return linked
+
+	def build(self, rows, ctx):
+		linked = self._customers([row.name for row in rows if not cint(row.disabled)], ctx)
+		return [
+			{
+				"name": row.name,
+				"customers": [
+					{
+						"customer": customer,
+						# the one to print first: the customer's own primary, a primary one, a billing one
+						"rank": 3
+						if primary == row.name
+						else 2
+						if cint(row.is_primary_address)
+						else 1
+						if row.address_type == "Billing"
+						else 0,
+					}
+					for customer, primary in sorted(linked.get(row.name, {}).items())
+				],
+				"address": address_text(row) if row.name in linked else None,
+				"city": row.city if row.name in linked else None,
+				"modified": format_db_datetime(row.modified),
+			}
+			for row in rows
+		]
 
 
 class StockSpec(EntitySpec):
@@ -895,6 +961,8 @@ ENTITIES = {
 	"expense_supplier": ExpenseSupplierSpec(),
 	# 0.13.2: the booking state of the outlet's till expenses
 	"expense_booking": ExpenseBookingSpec(),
+	# 0.19.0: the customers' addresses, for a full tax invoice
+	"customer_address": CustomerAddressSpec(),
 }
 
 

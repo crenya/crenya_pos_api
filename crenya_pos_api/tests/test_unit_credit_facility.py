@@ -236,7 +236,9 @@ class TestInvoicePayloadKeys(unittest.TestCase):
 	def test_invoice_payload_keeps_as_of_and_approval(self):
 		# absent: None, and otherwise 0.13.2's answer (R4)
 		data = validate_invoice_payload(copy.deepcopy(SALE))
-		self.assertEqual(set(data), KEYS_0_13_2 | {"credit_customer_as_of", "approval"})
+		self.assertEqual(
+			set(data), KEYS_0_13_2 | {"credit_customer_as_of", "approval", "full_tax_invoice", "buyer"}
+		)
 		self.assertEqual((data["credit_customer_as_of"], data["approval"]), (None, None))
 		returned = validate_invoice_payload(make_return())
 		self.assertEqual((returned["credit_customer_as_of"], returned["approval"]), (None, None))

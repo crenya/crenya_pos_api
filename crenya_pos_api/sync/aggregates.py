@@ -10,15 +10,18 @@ result shape. A handler only deals with its own payload and document.
 import frappe
 from frappe.utils import cint
 
+from crenya_pos_api.sync.buyer import apply_invoice_buyer
 from crenya_pos_api.sync.customer import create_customer, customer_result_fields
 from crenya_pos_api.sync.events import customer_lock_key
 from crenya_pos_api.sync.invoice_builder import invoice_result_fields, submit_invoice
 from crenya_pos_api.sync.shift import create_shift, shift_result_fields
 from crenya_pos_api.sync.validation import (
 	AGGREGATE_CUSTOMER,
+	AGGREGATE_INVOICE_BUYER,
 	AGGREGATE_SALES_INVOICE,
 	AGGREGATE_SHIFT,
 	validate_customer_payload,
+	validate_invoice_buyer_payload,
 	validate_invoice_payload,
 	validate_shift_payload,
 )
@@ -172,6 +175,20 @@ class ShiftHandler(AggregateHandler):
 		return shift_result_fields(doc)
 
 
+class InvoiceBuyerHandler(AggregateHandler):
+	"""The customer details of a full tax invoice, typed at the till after the sale (0.19.0); the
+	document is the bill they belong to."""
+
+	aggregate_type = AGGREGATE_INVOICE_BUYER
+	doctype = AGGREGATE_SALES_INVOICE
+
+	def validate(self, operation, payload):
+		return validate_invoice_buyer_payload(payload)
+
+	def apply(self, ctx, operation, data, notes):
+		return apply_invoice_buyer(ctx, data, notes)
+
+
 def builtin_handlers():
 	"""The aggregates every till speaks, in protocol order. `POS Expense` (0.13.0, moved down from
 	crenya_restaurant) is built in for both products; the device's type picks the product. `Crenya
@@ -193,5 +210,7 @@ def builtin_handlers():
 			CreditFacilityHandler(),
 			# 0.17.0: a retail till's store-control events, sent at shift close
 			ControlLogHandler(),
+			# 0.19.0: the customer details of a full tax invoice, added after the sale
+			InvoiceBuyerHandler(),
 		)
 	}

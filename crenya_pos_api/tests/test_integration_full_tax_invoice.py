@@ -106,7 +106,11 @@ class TestFullTaxInvoice(SyncCase):
 	def test_a_bill_gives_its_customer_the_address(self):
 		customer = self.customer()
 		self.assertEqual(self.addresses(customer), [])
+		# another name on the bill: the address is that bill's only
 		self.ok(self.sale_payload(customer=customer, buyer=BUYER))
+		self.assertEqual(self.addresses(customer), [])
+		name = frappe.db.get_value("Customer", customer, "customer_name")
+		self.ok(self.sale_payload(customer=customer, buyer={**BUYER, "name": f" {name.upper()} "}))
 		((row, _link),) = self.addresses(customer)
 		self.assertEqual(row["address"], BUYER["address"])
 
@@ -115,8 +119,9 @@ class TestFullTaxInvoice(SyncCase):
 		country = frappe.db.get_value("Company", fixtures.COMPANY, "country")
 		frappe.db.set_value("Company", fixtures.COMPANY, "country", "_No Country")
 		frappe.clear_cache(doctype="Company")
+		name = frappe.db.get_value("Customer", customer, "customer_name")
 		try:
-			self.ok(self.sale_payload(customer=customer, buyer=BUYER))
+			self.ok(self.sale_payload(customer=customer, buyer={**BUYER, "name": name}))
 		finally:
 			frappe.db.set_value("Company", fixtures.COMPANY, "country", country)
 			frappe.db.commit()

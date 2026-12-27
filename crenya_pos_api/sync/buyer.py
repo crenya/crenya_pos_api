@@ -87,6 +87,13 @@ def has_address(customer) -> bool:
 	return bool(links and frappe.db.exists("Address", {"name": ["in", links], "disabled": 0}))
 
 
+def keep_buyer_address(ctx, customer, buyer, notes):
+	"""The address on a customer's own bill is theirs; one typed for another name is that bill's only."""
+	name = cstr(frappe.db.get_value("Customer", customer, "customer_name")).strip().casefold()
+	if name == cstr(buyer["name"]).strip().casefold():
+		keep_address(ctx, customer, buyer["address"], buyer["city"], notes)
+
+
 def keep_address(ctx, customer, address, city, notes):
 	"""Make the address typed at the till the customer's ERPNext Address when they have none. The
 	default (walk-in) customer never gets one. A site that refuses it (a mandatory field of its own)
@@ -145,6 +152,5 @@ def apply_invoice_buyer(ctx, data, notes):
 	# printed details only: nothing that is posted changes
 	doc.db_set(buyer_values(data))
 	doc.add_comment("Info", "Customer details for the full tax invoice added at the till")
-	buyer = data["buyer"]
-	keep_address(ctx, invoice.customer, buyer["address"], buyer["city"], notes)
+	keep_buyer_address(ctx, invoice.customer, data["buyer"], notes)
 	return doc

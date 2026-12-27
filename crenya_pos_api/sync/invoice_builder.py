@@ -16,7 +16,7 @@ from frappe.utils import cint, flt
 
 from crenya_pos_api.sync import bill_numbers
 from crenya_pos_api.sync.batches import check_line_batches, plan_return_batches, require_line_batches
-from crenya_pos_api.sync.buyer import keep_address, set_on_invoice
+from crenya_pos_api.sync.buyer import keep_buyer_address, set_on_invoice
 from crenya_pos_api.sync.cashier import enabled_user
 from crenya_pos_api.sync.context import (
 	get_total_tolerance,
@@ -664,7 +664,7 @@ def submit_invoice(ctx, data, notes):
 		if note:
 			notes.append(note)
 	if data.get("buyer"):
-		keep_address(ctx, doc.customer, data["buyer"]["address"], data["buyer"]["city"], notes)
+		keep_buyer_address(ctx, doc.customer, data["buyer"], notes)
 	return doc
 
 

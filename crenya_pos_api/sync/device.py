@@ -29,7 +29,7 @@ from crenya_pos_api.sync.context import (
 )
 from crenya_pos_api.sync.control_log import FEATURE_CONTROL_LOG
 from crenya_pos_api.sync.control_log import table_ready as control_log_ready
-from crenya_pos_api.sync.credit import CREDIT_SALES_FIELD
+from crenya_pos_api.sync.credit import CREDIT_SALES_FIELD, is_credit_device
 from crenya_pos_api.sync.customer_payment import FEATURE_SETTLE_INVOICES
 from crenya_pos_api.sync.entitlement import device_rows, get_entitlement, registration_refusal
 from crenya_pos_api.sync.errors import (
@@ -510,11 +510,12 @@ def bootstrap(ctx):
 	series = bill_numbers.bootstrap(ctx)
 	if series:
 		doc["bill_series"] = series
-	# 0.19.0: a bill of this much or more before VAT needs a full tax invoice (null: never asked);
-	# 0.21.0: restaurant tills too
-	limit = flt(profile.get(FULL_INVOICE_FROM_FIELD))
-	doc["full_invoice_from"] = format_money(limit, precision) if limit > 0 else None
-	doc.setdefault("features", {})[FEATURE_INVOICE_BUYER] = 1
+	if is_credit_device(ctx.device_type):
+		# 0.19.0: a bill of this much or more before VAT needs a full tax invoice (null: never asked);
+		# 0.21.0: every till that takes payment, the restaurant's too (a waiter or kitchen device: no key)
+		limit = flt(profile.get(FULL_INVOICE_FROM_FIELD))
+		doc["full_invoice_from"] = format_money(limit, precision) if limit > 0 else None
+		doc.setdefault("features", {})[FEATURE_INVOICE_BUYER] = 1
 	if ctx.device_type == DEFAULT_DEVICE_TYPE:
 		# store controls of a retail till (0.11.0; older tills ignore the key)
 		doc["approvals"] = approvals_bootstrap(profile)

@@ -14,10 +14,14 @@ from crenya_pos_api.api import returns as returns_api
 from crenya_pos_api.api import serials as serials_api
 from crenya_pos_api.api import sync as sync_api
 from crenya_pos_api.api.web_admin.refused import hint_key
+from crenya_pos_api.sync.context import POS_USER_ROLE
 from crenya_pos_api.tests import fixtures
 from crenya_pos_api.tests.test_integration_batches import TestCrenyaBatches as BatchCase
+from crenya_pos_api.tests.test_integration_batches import new_id
+from crenya_pos_api.tests.test_integration_device_users import ensure_user
 
 ITEM = "_TC-PHONE-SN"
+CASHIER = "till.serials@example.com"
 OTHER_WAREHOUSE = "_TC Serial Branch"
 
 
@@ -44,13 +48,30 @@ class TestCrenyaSerials(BatchCase):
 				.insert(ignore_permissions=True)
 				.name
 			)
+		# everything a till asks for here is asked by a cashier with no other role
+		cls.cashier = ensure_user(CASHIER, [POS_USER_ROLE])
+		cls.device_id = new_id()
+		frappe.set_user(cls.cashier)
+		cls.device = device_api.register_device(
+			device_id=cls.device_id, device_name="Phone Till", pos_profile=cls.profile.name
+		)
+		frappe.set_user("Administrator")
 		frappe.db.commit()
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user(self.cashier)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		super().tearDown()
 
 	def receive(self, count, warehouse=None):
 		from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
 
 		prefix = f"SN{uuid.uuid4().hex[:8].upper()}"
 		serials = [f"{prefix}-{i}" for i in range(1, count + 1)]
+		frappe.set_user("Administrator")
 		make_stock_entry(
 			item_code=ITEM,
 			to_warehouse=warehouse or fixtures.WAREHOUSE,
@@ -62,6 +83,7 @@ class TestCrenyaSerials(BatchCase):
 			use_serial_batch_fields=1,
 		)
 		frappe.db.commit()
+		frappe.set_user(self.cashier)
 		return serials
 
 	def sale_line(self, line_no, serials, qty=None, **overrides):
@@ -152,6 +174,17 @@ class TestCrenyaSerials(BatchCase):
 			str(frappe.db.get_value("Serial No", serials[0], "warranty_expiry_date")),
 			str(add_days(invoice.posting_date, 365)),
 		)
+
+	def test_the_cashier_gets_no_right_on_bundles(self):
+		"""ERPNext's bundles of a sale are made for the device; outside it the cashier has no right,
+		and neither has the request once the sale is posted."""
+		self.sell(self.receive(1))
+		batch = self.line(1, "1", item_code=fixtures.BATCH_ITEM, batch_no=fixtures.BATCH_ONE)
+		self.assertOk(self.push(self.payload([batch])))
+		self.assertEqual(set(frappe.get_roles()) - {"All", "Guest", "Desk User"}, {POS_USER_ROLE})
+		bundle = frappe.new_doc("Serial and Batch Bundle", voucher_type="Sales Invoice")
+		for right in ("create", "write", "submit"):
+			self.assertFalse(bundle.has_permission(right), right)
 
 	def test_a_piece_that_cannot_be_sold_is_refused_with_the_reason(self):
 		mine = self.receive(1)

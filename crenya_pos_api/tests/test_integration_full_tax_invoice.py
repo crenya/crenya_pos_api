@@ -63,6 +63,20 @@ class TestFullTaxInvoice(SyncCase):
 		self.assertEqual((boot["full_invoice_from"], boot["features"]["invoice_buyer"]), ("500.000", 1))
 		self.assertIsNone(limit(0)["full_invoice_from"])
 
+	def test_a_restaurant_till_gets_the_limit_and_no_serials(self):
+		device_id = new_id()
+		device_api.register_device(
+			device_id=device_id,
+			device_name="Dining",
+			pos_profile=self.profile.name,
+			device_type="restaurant_pos",
+		)
+		frappe.db.set_value("POS Profile", self.profile.name, FULL_INVOICE_FROM_FIELD, 500)
+		frappe.clear_document_cache("POS Profile", self.profile.name)
+		boot = device_api.get_bootstrap(device_id=device_id)
+		self.assertEqual((boot["full_invoice_from"], boot["features"]["invoice_buyer"]), ("500.000", 1))
+		self.assertNotIn("serials", boot["features"])
+
 	def test_details_come_with_the_bill_and_its_return(self):
 		plain = self.ok(self.sale_payload())
 		self.assertEqual(self.fields(plain["name"]), (0, None, None, None))

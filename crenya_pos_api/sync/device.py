@@ -510,6 +510,11 @@ def bootstrap(ctx):
 	series = bill_numbers.bootstrap(ctx)
 	if series:
 		doc["bill_series"] = series
+	# 0.19.0: a bill of this much or more before VAT needs a full tax invoice (null: never asked);
+	# 0.21.0: restaurant tills too
+	limit = flt(profile.get(FULL_INVOICE_FROM_FIELD))
+	doc["full_invoice_from"] = format_money(limit, precision) if limit > 0 else None
+	doc.setdefault("features", {})[FEATURE_INVOICE_BUYER] = 1
 	if ctx.device_type == DEFAULT_DEVICE_TYPE:
 		# store controls of a retail till (0.11.0; older tills ignore the key)
 		doc["approvals"] = approvals_bootstrap(profile)
@@ -521,10 +526,6 @@ def bootstrap(ctx):
 		# 0.17.0: the till sends its shift's store-control events at close (Crenya POS Control Log)
 		if control_log_ready():
 			doc["features"][FEATURE_CONTROL_LOG] = 1
-		# 0.19.0: a bill of this much or more before VAT needs a full tax invoice (null: never asked)
-		limit = flt(profile.get(FULL_INVOICE_FROM_FIELD))
-		doc["full_invoice_from"] = format_money(limit, precision) if limit > 0 else None
-		doc["features"][FEATURE_INVOICE_BUYER] = 1
 		# 0.20.0: items sold by serial number
 		doc["features"][FEATURE_SERIALS] = 1
 		# 0.17.0: the till sends its own errors (api.device_errors.report) for the Error Log

@@ -81,10 +81,12 @@ class TestBuiltinsWithoutHooks(unittest.TestCase):
 			self.assertEqual(handler.operations, expected)
 			self.assertIsNone(handler.retention_days)
 			# a customer's payment is booked as a Payment Entry
-			# and the facility event changes the Customer it enables
-			doctype = {"Customer Payment": "Payment Entry", "Customer Credit Facility": "Customer"}.get(
-				handler.aggregate_type, handler.aggregate_type
-			)
+			# and the facility event changes the Customer it enables, late buyer details their bill
+			doctype = {
+				"Customer Payment": "Payment Entry",
+				"Customer Credit Facility": "Customer",
+				"Sales Invoice Buyer": "Sales Invoice",
+			}.get(handler.aggregate_type, handler.aggregate_type)
 			self.assertEqual(handler.result_doctype, doctype)
 		self.assertEqual(handlers["Sales Invoice"].local_id_field, "crenya_local_id")
 		self.assertEqual(handlers["Crenya POS Shift"].local_id_field, "local_id")

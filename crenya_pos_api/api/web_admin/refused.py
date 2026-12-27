@@ -23,7 +23,7 @@ from crenya_pos_api.sync.errors import (
 	UNSUPPORTED_TAX,
 	VALIDATION,
 )
-from crenya_pos_api.sync.events import STATUS_ERROR
+from crenya_pos_api.sync.events import STATUS_ERROR, STATUS_OK
 from crenya_pos_api.sync.retry import RETRY_FIELD, retry_pending
 from crenya_pos_api.utils.dates import format_db_datetime
 from crenya_pos_api.web.devices import wire
@@ -34,6 +34,10 @@ HINTS = {
 	"stock": (
 		"Not enough stock in the outlet's warehouse. Receive the stock, then retry.",
 		"لا يوجد مخزون كافٍ في مستودع المتجر. استلم المخزون ثم أعد المحاولة.",
+	),
+	"serial": (
+		"A serial number on the bill cannot be sold (already sold, in another branch, or not received). Correct it on the till: Sync, then Correct serial number.",
+		"لا يمكن بيع رقم تسلسلي في الفاتورة (بيع سابقاً أو في فرع آخر أو لم يُستلم). صحّحه على الجهاز: المزامنة ثم تصحيح الرقم التسلسلي.",
 	),
 	"price_list": (
 		"A price list it needs is missing or not in the outlet's currency. Fix the outlet's price list, then retry.",
@@ -70,6 +74,7 @@ HINTS = {
 }
 # what a validation message names: (hint key, pattern), the first match wins
 VALIDATION_HINTS = (
+	("serial", re.compile(r"serial number", re.I)),
 	("stock", re.compile(r"stock|warehouse|qty|quantity", re.I)),
 	("price_list", re.compile(r"price list", re.I)),
 	("account", re.compile(r"account", re.I)),
@@ -113,8 +118,19 @@ def _refused(ctx) -> dict:
 		order_by="received_at desc",
 		limit=MAX_REFUSED,
 	)
+	# a bill corrected at the till (0.20.0) went through under a new event: nothing left to do
+	done = set(
+		frappe.get_all(
+			EVENT_DOCTYPE,
+			filters={"status": STATUS_OK, "local_id": ["in", [row.local_id for row in rows] or [""]]},
+			fields=["aggregate_type", "local_id"],
+			as_list=True,
+		)
+	)
 	out = []
 	for row in rows:
+		if (row.aggregate_type, row.local_id) in done:
+			continue
 		hint, hint_ar = HINTS[hint_key(row.error_code, row.error_message)]
 		out.append(
 			{

@@ -42,6 +42,7 @@ from crenya_pos_api.sync.errors import InvalidRequestError, raise_api_error
 from crenya_pos_api.sync.promotions import rule_is_active
 from crenya_pos_api.sync.retry import ENTITY as RETRY_ENTITY
 from crenya_pos_api.sync.retry import RETRY_FIELD, retry_pending
+from crenya_pos_api.sync.serials import build_serial_record, serials_of_bundles, split_serials
 from crenya_pos_api.sync.tax_wording import GSTIN_FIELD, item_tax_code_field, tax_id_value
 from crenya_pos_api.utils.dates import format_date, format_db_datetime, utc_now_iso
 from crenya_pos_api.utils.decimal import format_money, format_number
@@ -118,10 +119,17 @@ class EntitySpec:
 	def excluded(self, row):
 		return False
 
+	def excluded_for(self, row, ctx):
+		"""`excluded` for this device (default: the same for every device)."""
+		return self.excluded(row)
+
 
 # the cursor scope of the item and price pulls since they leave out what a till cannot sell
 # (0.11.0): an older cursor restarts once, so a till drops what it already held
 SELLABLE_SCOPE = "sellable"
+# the item pull of a till that sells by serial number (0.20.0): a till that starts to ask for them
+# restarts once, so it gets the items left out until then
+SERIALS_SCOPE = "sellable_serials"
 # the cursor scope of the customer pull of an outlet that sells on account (0.13.0)
 CREDIT_SCOPE = "credit"
 # the same for a customer-flag device, whose records also carry `credit_enabled` (0.14.0): a cursor
@@ -144,6 +152,7 @@ class ItemSpec(EntitySpec):
 		"disabled",
 		"has_variants",
 		"has_serial_no",
+		"warranty_period",
 		"image",
 	)
 
@@ -155,8 +164,15 @@ class ItemSpec(EntitySpec):
 		ERPNext would refuse the sale."""
 		return bool(cint(row.get("has_variants")) or cint(row.get("has_serial_no")))
 
+	def excluded_for(self, row, ctx):
+		"""A till that asks for the serial number at the counter sells those items too, but not one
+		that also has batches."""
+		if ctx.serials and cint(row.get("has_serial_no")) and not cint(row.get("has_batch_no")):
+			return bool(cint(row.get("has_variants")))
+		return self.excluded(row)
+
 	def cursor_scope(self, ctx):
-		return SELLABLE_SCOPE
+		return SERIALS_SCOPE if ctx.serials else SELLABLE_SCOPE
 
 	def select(self, table):
 		columns = super().select(table)
@@ -188,6 +204,9 @@ class ItemSpec(EntitySpec):
 					"is_stock_item": cint(row.is_stock_item),
 					"has_batch_no": cint(row.has_batch_no),
 					"has_expiry_date": cint(row.has_expiry_date),
+					# 0.20.0: sold by serial number, and the days of warranty from the sale (0: none)
+					"has_serial_no": cint(row.has_serial_no),
+					"warranty_days": max(cint(row.warranty_period), 0),
 					"disabled": cint(row.disabled),
 					"item_tax_template": tax_templates.get(row.name),
 					"tax_code": (row.get(code_field) or None) if code_field else None,
@@ -242,30 +261,7 @@ class BatchSpec(EntitySpec):
 
 		Returns (batch rows, more entries pending, new position or None).
 		"""
-		warehouse = ctx.profile.warehouse
-		if not warehouse:
-			return [], False, None
-		sle = frappe.qb.DocType("Stock Ledger Entry")
-		start_modified, start_name = position
-		entries = (
-			frappe.qb.from_(sle)
-			.select(sle.name, sle.modified, sle.serial_and_batch_bundle, sle.batch_no)
-			.where(
-				(sle.warehouse == warehouse)
-				& (sle.modified <= upper)
-				& sle.item_code.isin(self._items(ctx))
-				& (
-					(sle.modified > start_modified)
-					| ((sle.modified == start_modified) & (sle.name > (start_name or "")))
-				)
-			)
-			.orderby(sle.modified)
-			.orderby(sle.name)
-			.limit(limit + 1)
-			.run(as_dict=True)
-		)
-		more = len(entries) > limit
-		entries = entries[:limit]
+		entries, more = _fetch_ledger_entries(ctx, self._items(ctx), position, upper, limit)
 		if not entries:
 			return [], False, None
 
@@ -289,6 +285,56 @@ class BatchSpec(EntitySpec):
 	def build(self, rows, ctx):
 		quantities = batch_quantities([row.name for row in rows], ctx.profile.warehouse)
 		return build_batch_records(rows, quantities, frappe.get_precision("Stock Ledger Entry", "actual_qty"))
+
+
+class SerialSpec(EntitySpec):
+	"""The serial numbers in the profile warehouse (0.20.0), of the profile's items a till sells by
+	serial number. A piece that moved in or out since is sent again, `in_stock` 0 once it left: its
+	stock movements are followed in the ledger, as `BatchSpec` does."""
+
+	doctype = "Serial No"
+	fields = ("name", "item_code", "warehouse", "creation")
+	follows_stock = True
+
+	def _items(self, ctx):
+		item = frappe.qb.DocType("Item")
+		query = (
+			frappe.qb.from_(item)
+			.select(item.name)
+			.where((item.has_serial_no == 1) & (item.has_batch_no == 0) & (item.has_variants == 0))
+		)
+		for condition in _profile_item_conditions(item, ctx):
+			query = query.where(condition)
+		return query
+
+	def filters(self, table, ctx):
+		return [table.warehouse == (ctx.profile.warehouse or ""), table.item_code.isin(self._items(ctx))]
+
+	def cursor_scope(self, ctx):
+		return hashlib.sha1((ctx.profile.warehouse or "").encode()).hexdigest()[:12]
+
+	def fetch_stock_changes(self, ctx, position, upper, limit):
+		entries, more = _fetch_ledger_entries(ctx, self._items(ctx), position, upper, limit)
+		if not entries:
+			return [], False, None
+		names = {serial for entry in entries for serial in split_serials(entry.serial_no)}
+		for serials in serials_of_bundles(entry.serial_and_batch_bundle for entry in entries).values():
+			names.update(serials)
+		rows = []
+		if names:
+			table = frappe.qb.DocType(self.doctype)
+			rows = (
+				frappe.qb.from_(table)
+				.select(*self.select(table), table.modified)
+				.where(table.name.isin(sorted(names)))
+				.orderby(table.name)
+				.run(as_dict=True)
+			)
+		last = entries[-1]
+		return rows, more, (format_db_datetime(get_datetime(last.modified)), last.name)
+
+	def build(self, rows, ctx):
+		return [build_serial_record(row, ctx.profile.warehouse) for row in rows]
 
 
 class ItemPriceSpec(EntitySpec):
@@ -954,6 +1000,8 @@ ENTITIES = {
 	"item_group": ItemGroupSpec(),
 	"pricing_rule": PricingRuleSpec(),
 	"batch": BatchSpec(),
+	# 0.20.0: the serial numbers in stock at the outlet
+	"serial_no": SerialSpec(),
 	"uom": UomSpec(),
 	RETRY_ENTITY: SyncRetrySpec(),
 	# 0.13.0: the till's expense categories and the outlet's expense suppliers
@@ -974,6 +1022,34 @@ def _profile_item_conditions(table, ctx):
 		groups = _descendants("Item Group", roots)
 		conditions.append(table.item_group.isin(groups or [""]))
 	return conditions
+
+
+def _fetch_ledger_entries(ctx, items, position, upper, limit):
+	"""The next `limit` Stock Ledger Entries of `items` (a query of item names) in the profile
+	warehouse after `position` (modified, name), and whether more wait."""
+	warehouse = ctx.profile.warehouse
+	if not warehouse:
+		return [], False
+	sle = frappe.qb.DocType("Stock Ledger Entry")
+	start_modified, start_name = position
+	entries = (
+		frappe.qb.from_(sle)
+		.select(sle.name, sle.modified, sle.serial_and_batch_bundle, sle.batch_no, sle.serial_no)
+		.where(
+			(sle.warehouse == warehouse)
+			& (sle.modified <= upper)
+			& sle.item_code.isin(items)
+			& (
+				(sle.modified > start_modified)
+				| ((sle.modified == start_modified) & (sle.name > (start_name or "")))
+			)
+		)
+		.orderby(sle.modified)
+		.orderby(sle.name)
+		.limit(limit + 1)
+		.run(as_dict=True)
+	)
+	return entries[:limit], len(entries) > limit
 
 
 def _group_children(doctype, parents, fields, parenttype="Item"):
@@ -1139,9 +1215,9 @@ def pull_changes(ctx, entity, cursor_token=None, limit=None):
 		rows = rows + [row for row in stock_rows if row.name not in seen]
 
 	# rows the device must not hold go as tombstones (after the position above is taken)
-	dropped = [row.name for row in rows if spec.excluded(row)]
+	dropped = [row.name for row in rows if spec.excluded_for(row, ctx)]
 	if dropped:
-		rows = [row for row in rows if not spec.excluded(row)]
+		rows = [row for row in rows if not spec.excluded_for(row, ctx)]
 
 	return {
 		"entity": entity,

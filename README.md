@@ -251,7 +251,8 @@ deletes) a device user that holds any role beyond `Crenya POS Device`.
 #### What a till never pulls; what a cashier needs no desk role for (0.11.0)
 
 - The `item` pull leaves out a **variant template** (`has_variants`) and a **serial-numbered
-  item** (`has_serial_no`): ERPNext refuses either on a till's sale. The `item_price` pull leaves
+  item** (`has_serial_no`; since 0.20.0 only for a device that does not ask for them, see
+  *Serial numbers*): ERPNext refuses either on a till's sale. The `item_price` pull leaves
   out a price for **one customer, supplier or batch** (`customer`, `supplier`, `batch_no`): the
   till would charge it to everyone. Each such row is sent as a **tombstone** instead of a record,
   so a till that already holds it drops it. Both pulls' cursors are scoped (`sellable`): a cursor
@@ -770,13 +771,36 @@ Batch tracked items (*Has Batch No*) are sold per batch, the ERPNext v15 way
   (sold less already returned, from ERPNext's
   `sales_and_purchase_return.get_available_serial_batches`), in whole units when
   the UOM must be a whole number. Returning more than the batches can take back
-  fails with `validation`. Serial numbered items keep ERPNext's own return
-  handling.
+  fails with `validation`. For serial numbered items see *Serial numbers*.
 - `returns.get_invoice_for_return` items carry `batch_no` and `expiry_date`,
   both null when the row has no batch or consumed several.
 - Batch prices (*Item Price* with a batch) are not used by tills yet.
 
 `sync.get_sync_capabilities` announces this with `features.batches`.
+
+#### Serial numbers (0.20.0)
+
+Items with *Has Serial No* are sold piece by piece. Optional per item: a shop without such items
+sees no change, and a till that does not ask for them never receives them.
+
+- **Pull**: a retail till (`device_type` `till`) sends `serials=1` with `pull_changes` and then also
+  gets the serial numbered items (not those that also have batches, nor templates). The item
+  record carries `has_serial_no` and `warranty_days` (Item *Warranty Period*, 0: none). The cursor
+  is scoped: a till that starts to ask restarts its `item` pull once.
+- **Entity `serial_no`**: the serial numbers in the POS Profile warehouse as `name, item_code,
+  in_stock, since`. It follows the warehouse's stock ledger like `batch`; a piece that left is sent
+  with `in_stock` 0 and the till forgets it.
+- **Payload items** may carry `serial_nos` (at most 500), one per stock unit. The server checks that
+  each exists, belongs to the item and is in the warehouse, and that none is on the bill twice; a
+  refusal names the bill, or the warehouse, the piece is in. ERPNext then moves exactly those pieces.
+- **Returns**: `returns.get_invoice_for_return` also takes a serial number (the newest sale of the
+  piece) and gives each item the `serial_nos` that can still come back. A return line names its
+  pieces; without them it takes all that are left when it returns them all. A return without an
+  invoice is refused for these items.
+- **`serials.find_serial`** (`device_id`, `serial_no`) says where a scanned piece is: `in_stock`,
+  `other_warehouse`, `sold` (with the bill and date), `not_in_stock` or `unknown`.
+
+Announced as `features.serials` by `sync.get_sync_capabilities` and in a retail till's bootstrap.
 
 #### Returns without an invoice
 

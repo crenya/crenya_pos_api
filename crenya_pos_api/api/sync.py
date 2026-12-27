@@ -5,6 +5,7 @@ from frappe.utils import cint
 
 import crenya_pos_api
 from crenya_pos_api.sync.context import (
+	DEFAULT_DEVICE_TYPE,
 	PROTOCOL_VERSION,
 	check_protocol_version,
 	get_device_context,
@@ -17,6 +18,7 @@ from crenya_pos_api.sync.events import process_batch
 from crenya_pos_api.sync.fawtara import COMPLIANCE_APP
 from crenya_pos_api.sync.pull import pull_changes as _pull_changes
 from crenya_pos_api.sync.registry import extend_features
+from crenya_pos_api.sync.serials import FEATURE_SERIALS
 from crenya_pos_api.sync.validation import MAX_EVENTS_PER_BATCH
 from crenya_pos_api.utils.dates import utc_now_iso
 
@@ -73,6 +75,8 @@ def get_sync_capabilities(protocol_version: int | str | None = None):
 			FEATURE_SETTLE_INVOICES: 1,
 			# 0.16.0: the `Customer Credit Facility` aggregate enables an existing customer's House Account
 			"credit_facility_event": 1,
+			# 0.20.0: `serial_nos` on a line, the `serial_no` entity, `api.serials.find_serial`
+			FEATURE_SERIALS: 1,
 		},
 	}
 	# other apps' crenya_pos_capabilities hooks add their own flags; core flags are kept
@@ -88,11 +92,14 @@ def pull_changes(
 	limit: int | str | None = None,
 	protocol_version: int | str | None = None,
 	pin_seal: int | str | None = None,
+	serials: int | str | None = None,
 ):
 	check_protocol_version(protocol_version)
 	ctx = get_device_context(device_id)
 	# the device holds its PIN seal key (0.12.0): it receives sealed PIN hashes, never raw ones
 	ctx.pin_seal = bool(cint(pin_seal))
+	# it asks for the serial number at the counter (0.20.0): it also receives the items that have one
+	ctx.serials = bool(cint(serials)) and ctx.device_type == DEFAULT_DEVICE_TYPE
 	return _pull_changes(ctx, entity, cursor, limit)
 
 

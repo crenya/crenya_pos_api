@@ -40,6 +40,7 @@ OPERATIONS = ("submit",)
 
 MAX_EVENTS_PER_BATCH = 50
 MAX_INVOICE_LINES = 500
+MAX_LINE_SERIALS = 500
 MAX_ID_LENGTH = 140
 MAX_SHIFT_PAYMENT_ROWS = 50
 MAX_SHIFT_INVOICE_IDS = 100000
@@ -316,6 +317,20 @@ def _validate_pricing_rules(value, field):
 	return list(dict.fromkeys(names))
 
 
+def _validate_serial_nos(value, field):
+	if value in (None, []):
+		return []
+	if not isinstance(value, list):
+		_fail(f"{field} must be a list")
+	if len(value) > MAX_LINE_SERIALS:
+		_fail(f"{field} may have at most {MAX_LINE_SERIALS} serial numbers")
+	serials = [_required_str({"serial_no": serial}, "serial_no", field) for serial in value]
+	# ERPNext keeps a row's serials as text, one per line (a comma separates them too)
+	if any("\n" in serial or "," in serial for serial in serials):
+		_fail(f"{field} has a serial number with a comma or a line break")
+	return serials
+
+
 def _validate_item(row, index, is_return):
 	label = f"items[{index}]"
 	if not isinstance(row, dict):
@@ -375,6 +390,8 @@ def _validate_item(row, index, is_return):
 		"is_free_item": _flag(row.get("is_free_item"), f"{label}.is_free_item"),
 		# optional: tills without batch support omit it; one batch per line (the till splits lines)
 		"batch_no": _optional_str(row, "batch_no", f"{label}.batch_no"),
+		# optional (0.20.0): the pieces of an item sold by serial number, one per stock unit
+		"serial_nos": _validate_serial_nos(row.get("serial_nos"), f"{label}.serial_nos"),
 		# optional (protocol 2): free text for the line (kitchen notes, free modifiers) and the
 		# line it belongs to (a priced modifier under its dish); used by invoice extenders
 		"notes": _optional_str(row, "notes", f"{label}.notes", max_length=MAX_LINE_NOTES_LENGTH),

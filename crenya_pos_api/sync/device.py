@@ -49,6 +49,7 @@ from crenya_pos_api.sync.loyalty import loyalty_enabled
 from crenya_pos_api.sync.open_returns import allows_return_without_invoice
 from crenya_pos_api.sync.registry import extend_bootstrap, extend_profiles
 from crenya_pos_api.sync.scale_rules import scale_barcode_rules
+from crenya_pos_api.sync.serials import FEATURE_SERIALS
 from crenya_pos_api.sync.tax_wording import bootstrap_company_wording, company_wording_fields
 from crenya_pos_api.sync.taxes import get_tax_templates
 from crenya_pos_api.sync.terminals import payment_terminals
@@ -524,6 +525,8 @@ def bootstrap(ctx):
 		limit = flt(profile.get(FULL_INVOICE_FROM_FIELD))
 		doc["full_invoice_from"] = format_money(limit, precision) if limit > 0 else None
 		doc["features"][FEATURE_INVOICE_BUYER] = 1
+		# 0.20.0: items sold by serial number
+		doc["features"][FEATURE_SERIALS] = 1
 		# 0.17.0: the till sends its own errors (api.device_errors.report) for the Error Log
 		doc["features"][FEATURE_DEVICE_ERRORS] = 1
 		# expenses paid out of the drawer (0.13.0): only on a site with erptrue_app's POS Expense, so

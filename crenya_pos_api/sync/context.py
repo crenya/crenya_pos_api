@@ -50,6 +50,8 @@ class DeviceContext:
 	entitlement: dict | None = None
 	# the request asked for sealed PIN hashes (it holds the key `device_user.pin_seal_key` gives)
 	pin_seal: bool = False
+	# the request comes from a retail till that sells by serial number (0.20.0)
+	serials: bool = False
 
 	@property
 	def device_id(self):

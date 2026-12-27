@@ -8,6 +8,7 @@ from crenya_pos_api.sync.buyer import invoice_buyer
 from crenya_pos_api.sync.context import money_precision, qty_precision
 from crenya_pos_api.sync.credit import credited_to_account, on_account_part
 from crenya_pos_api.sync.errors import InvalidRequestError, raise_api_error
+from crenya_pos_api.sync.serials import invoice_of_serial, returned_serials, row_serials
 from crenya_pos_api.utils.dates import format_date
 from crenya_pos_api.utils.decimal import format_money, format_number
 
@@ -36,7 +37,9 @@ def _find_invoice(ctx, invoice):
 		row = frappe.db.get_value("Sales Invoice", filters, INVOICE_FIELDS, as_dict=True)
 		if row:
 			return row
-	return None
+	# 0.20.0: the serial number of a piece finds the bill it was last sold on
+	name = invoice_of_serial(invoice, ctx.company)
+	return frappe.db.get_value("Sales Invoice", name, INVOICE_FIELDS, as_dict=True) if name else None
 
 
 def invoice_of_company(ctx, header, profile_company):
@@ -123,11 +126,14 @@ def get_invoice_for_return(ctx, invoice):
 			"item_tax_template",
 			"batch_no",
 			"serial_and_batch_bundle",
+			"serial_no",
 		],
 		order_by="idx asc",
 	)
 	returned = returned_quantities(header.name, rows)
 	batch_of_row = {name: single_batch(batches) for name, batches in row_batches(rows).items()}
+	serials = row_serials(rows)
+	serials_back = returned_serials(name for name, sold in serials.items() if sold)
 	expiry_dates = batch_expiry_dates(batch_of_row.values())
 	payments = frappe.get_all(
 		"Sales Invoice Payment",
@@ -175,6 +181,10 @@ def get_invoice_for_return(ctx, invoice):
 				# null when the row has no batch or consumed several (the return is split on the server)
 				"batch_no": batch_no,
 				"expiry_date": format_date(expiry_dates.get(batch_no)) if batch_no else None,
+				# 0.20.0: the pieces that can still come back (empty: no serial numbers)
+				"serial_nos": [
+					serial for serial in serials[row.name] if serial not in serials_back.get(row.name, ())
+				],
 			}
 		)
 

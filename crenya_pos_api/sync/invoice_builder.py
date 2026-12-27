@@ -35,6 +35,12 @@ from crenya_pos_api.sync.errors import DEPENDENCY_MISSING, TOTAL_MISMATCH, VALID
 from crenya_pos_api.sync.loyalty import apply_redemption, customer_program
 from crenya_pos_api.sync.open_returns import assert_allowed, set_valuation_incoming_rates
 from crenya_pos_api.sync.registry import extend_invoice
+from crenya_pos_api.sync.serials import (
+	check_line_serials,
+	plan_return_serials,
+	refuse_open_return_serials,
+)
+from crenya_pos_api.sync.serials import set_on_row as set_serials
 from crenya_pos_api.sync.taxes import allowed_template_names, resolve_invoice_template
 from crenya_pos_api.sync.validation import is_open_return
 from crenya_pos_api.utils.dates import format_db_datetime
@@ -217,7 +223,7 @@ def _set_batch(row, batch_no):
 	row["use_serial_batch_fields"] = 1
 
 
-def _append_items(doc, ctx, lines, return_rows, batch_plan):
+def _append_items(doc, ctx, lines, return_rows, batch_plan, serial_plan):
 	q_precision = qty_precision()
 	rate_precision = frappe.get_precision("Sales Invoice Item", "rate")
 	cf_precision = frappe.get_precision("Sales Invoice Item", "conversion_factor")
@@ -265,6 +271,9 @@ def _append_items(doc, ctx, lines, return_rows, batch_plan):
 		else:
 			if line.get("batch_no"):
 				_set_batch(row, line["batch_no"])
+			serials = serial_plan.get(line["line_no"]) or line.get("serial_nos")
+			if serials:
+				set_serials(row, serials)
 			rows = [row]
 
 		for values in rows:
@@ -537,10 +546,11 @@ def build_invoice(ctx, data, notes):
 		# a till may have been allowed when it sold offline: the profile decides at push time
 		assert_allowed(profile)
 	return_rows = None
-	batch_plan = {}
+	batch_plan, serial_plan = {}, {}
 	if original:
 		return_rows = map_return_rows(original.name, data["items"])
 		batch_plan = plan_return_batches(data["items"], return_rows, qty_precision())
+		serial_plan = plan_return_serials(data["items"], return_rows)
 		if original.customer != customer:
 			notes.append(f"Customer {customer} replaced by original invoice customer {original.customer}")
 			customer = original.customer
@@ -596,7 +606,10 @@ def build_invoice(ctx, data, notes):
 	check_line_batches([line for line in data["items"] if line["line_no"] not in batch_plan])
 	if open_return:
 		require_line_batches(data["items"])
-	_append_items(doc, ctx, data["items"], return_rows, batch_plan)
+		refuse_open_return_serials(data["items"])
+	elif not original:
+		check_line_serials(ctx, data["items"], cint(doc.update_stock))
+	_append_items(doc, ctx, data["items"], return_rows, batch_plan, serial_plan)
 
 	doc.set_missing_values(for_validate=True)
 	# POS Profile values must not re-enable pricing rules: the till's rate is final

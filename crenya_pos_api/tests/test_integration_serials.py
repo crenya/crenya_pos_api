@@ -5,8 +5,10 @@ Run with: bench --site <test-site> run-tests --app crenya_pos_api --module creny
 """
 
 import uuid
+from unittest.mock import patch
 
 import frappe
+from frappe.model.document import Document
 from frappe.utils import add_days, nowdate
 
 from crenya_pos_api.api import device as device_api
@@ -14,6 +16,7 @@ from crenya_pos_api.api import returns as returns_api
 from crenya_pos_api.api import serials as serials_api
 from crenya_pos_api.api import sync as sync_api
 from crenya_pos_api.api.web_admin.refused import hint_key
+from crenya_pos_api.sync.bundles import bundles_posted
 from crenya_pos_api.sync.context import POS_USER_ROLE
 from crenya_pos_api.tests import fixtures
 from crenya_pos_api.tests.test_integration_batches import TestCrenyaBatches as BatchCase
@@ -185,6 +188,33 @@ class TestCrenyaSerials(BatchCase):
 		bundle = frappe.new_doc("Serial and Batch Bundle", voucher_type="Sales Invoice")
 		for right in ("create", "write", "submit"):
 			self.assertFalse(bundle.has_permission(right), right)
+
+	def test_frappe_16_asks_again_about_the_saved_bundle(self):
+		"""Frappe 16.68 also checks the document as it was before a submit, past the document's own
+		`has_permission`: a sale goes through there too (0.20.2)."""
+		original = Document.check_docstatus_transition
+		asked = []
+
+		def check(doc, to_docstatus):
+			original(doc, to_docstatus)
+			before = doc.get_doc_before_save()
+			if before and doc.docstatus.is_submitted() and not doc.flags.ignore_permissions:
+				asked.append(doc.doctype)
+				frappe.has_permission(doc.doctype, "submit", before, throw=True)
+
+		serials = self.receive(2)
+		with patch.object(Document, "check_docstatus_transition", check):
+			self.sell(serials)
+		self.assertNotIn("Serial and Batch Bundle", asked)
+
+	def test_only_the_bundles_of_a_till_sale_skip_the_rights(self):
+		with bundles_posted():
+			ours = frappe.new_doc("Serial and Batch Bundle", voucher_type="Sales Invoice")
+			self.assertTrue(ours.has_permission("submit"))
+			self.assertTrue(ours.flags.ignore_permissions)
+			other = frappe.new_doc("Serial and Batch Bundle", voucher_type="Stock Entry")
+			self.assertFalse(other.has_permission("submit"))
+			self.assertFalse(other.flags.ignore_permissions)
 
 	def test_a_piece_that_cannot_be_sold_is_refused_with_the_reason(self):
 		mine = self.receive(1)

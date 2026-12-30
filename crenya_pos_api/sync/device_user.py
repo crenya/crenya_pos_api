@@ -155,19 +155,9 @@ def ensure_api_keys(user):
 	"""Returns the user's key pair, creating it the first time.
 
 	Existing keys are kept: regenerating them in ERPNext signs the device out."""
-	from frappe.utils.password import get_decrypted_password, set_encrypted_password
+	from crenya_pos_api.api_keys import ensure_api_keys as ensure
 
-	api_key = frappe.db.get_value("User", user, "api_key")
-	api_secret = api_key and get_decrypted_password("User", user, "api_secret", raise_exception=False)
-	if api_key and api_secret:
-		return api_key, api_secret
-
-	if not api_key:
-		api_key = frappe.generate_hash(length=15)
-		frappe.db.set_value("User", user, "api_key", api_key, update_modified=False)
-	api_secret = frappe.generate_hash(length=15)
-	set_encrypted_password("User", user, api_secret, "api_secret")
-	return api_key, api_secret
+	return ensure(user)
 
 
 def pin_seal_key(device_id):

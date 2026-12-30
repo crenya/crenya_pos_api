@@ -135,9 +135,9 @@ class TestDeviceUsers(SyncCase):
 		self.assertEqual(answer["device_user"], name)
 		self.assertEqual(frappe.db.get_value("User", name, "api_key"), answer["api_key"])
 		self.assertNotEqual(frappe.db.get_value("User", self.cashier, "api_key"), answer["api_key"])
-		from frappe.utils.password import get_decrypted_password
+		from crenya_pos_api.api_keys import get_api_secret
 
-		self.assertEqual(get_decrypted_password("User", name, "api_secret"), answer["api_secret"])
+		self.assertEqual(get_api_secret(name), answer["api_secret"])
 
 	def test_the_device_user_is_a_system_user_with_the_device_role_only(self):
 		device_id, _answer = self.pair()

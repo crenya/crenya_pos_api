@@ -54,10 +54,10 @@ class TestCrenyaSignIn(FrappeTestCase):
 		self.assertTrue(result["api_key"])
 		self.assertTrue(result["api_secret"])
 
-		from frappe.utils.password import get_decrypted_password
+		from crenya_pos_api.api_keys import get_api_secret
 
 		self.assertEqual(frappe.db.get_value("User", self.cashier, "api_key"), result["api_key"])
-		self.assertEqual(get_decrypted_password("User", self.cashier, "api_secret"), result["api_secret"])
+		self.assertEqual(get_api_secret(self.cashier), result["api_secret"])
 
 	def test_second_till_reuses_existing_keys(self):
 		first = sign_in(self.cashier, PASSWORD)

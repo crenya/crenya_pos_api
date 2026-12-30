@@ -296,3 +296,6 @@ on_login = ["crenya_pos_api.sync.device_user.refuse_login"]
 override_whitelisted_methods = {
 	"frappe.core.doctype.user.user.reset_password": "crenya_pos_api.api.auth.reset_password",
 }
+
+# Frappe stores API secrets as hashes from 15.133 / 16.69 on; keep a readable copy of the existing ones first.
+before_migrate = ["crenya_pos_api.api_keys.remember_secrets"]

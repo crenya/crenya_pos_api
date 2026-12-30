@@ -1,7 +1,11 @@
 """The key pair devices share, on a Frappe that encrypts API secrets and on one that hashes them."""
 
 import frappe
-from frappe.utils.password import get_decrypted_password, set_encrypted_password
+from frappe.utils.password import (
+	get_decrypted_password,
+	remove_encrypted_password,
+	set_encrypted_password,
+)
 
 from crenya_pos_api import api_keys
 
@@ -33,6 +37,7 @@ class TestApiKeys(IntegrationTestCase):
 
 	def test_secret_of_before_the_update_is_remembered(self):
 		frappe.db.set_value("User", USER, "api_key", "key-of-before", update_modified=False)
+		remove_encrypted_password("User", USER, "api_secret")  # an earlier test may have left a hash
 		set_encrypted_password("User", USER, "secret-of-before", "api_secret")
 		api_keys.remember_secrets()
 		self._hash_like_the_frappe_patch()

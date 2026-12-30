@@ -348,9 +348,15 @@ def _absorb_row(doc, default_mode):
 
 def mode_of_payment_account(mode, company):
 	"""The company's account of a Mode of Payment, or None when it has none."""
-	from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
+	# ERPNext's `get_bank_cash_account` is for a person choosing in the desk: since 15.129 / 16.64 it checks
+	# that person's rights on Mode of Payment and Account, which a till's device user and an outlet manager
+	# do not have. Here the server looks the account up itself, after our own checks.
+	try:
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_mode_of_payment_account as lookup
+	except ImportError:
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account as lookup
 
-	return get_bank_cash_account(mode, company).get("account")
+	return lookup(mode, company).get("account")
 
 
 def _ensure_account(doc, row):
